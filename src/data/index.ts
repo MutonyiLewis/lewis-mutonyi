@@ -6,7 +6,7 @@ export const personalInfo = {
   location: "Nairobi, Kenya",
   email: "mutonyilewis@gmail.com",
   phone: "+254 708 585 994",
-  linkedin: "https://linkedin.com/in/lewis-sitati",
+  linkedin: "https://linkedin.com/in/lewissitati",
   github: "https://github.com/MutonyiLewis",
   whatsapp: "https://wa.me/254708585994",
   resumeUrl: "/lewis-mutonyi-resume.pdf",
