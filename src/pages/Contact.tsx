@@ -6,9 +6,9 @@ import { personalInfo } from '../data';
 
 const contactMethods = [
   { icon: <FiMail size={18} />, label: "Email", value: personalInfo.email, href: `mailto:${personalInfo.email}`, color: 'cyan' },
-  { icon: <FiLinkedin size={18} />, label: "LinkedIn", value: "linkedin.com/in/lewis-mutonyi", href: personalInfo.linkedin, color: 'violet' },
-  { icon: <FiGithub size={18} />, label: "GitHub", value: "github.com/lewis-mutonyi", href: personalInfo.github, color: 'emerald' },
-  { icon: <BsWhatsapp size={18} />, label: "WhatsApp", value: "+254 700 000 000", href: personalInfo.whatsapp, color: 'amber' },
+  { icon: <FiLinkedin size={18} />, label: "LinkedIn", value: "linkedin.com/in/lewissitati", href: personalInfo.linkedin, color: 'violet' },
+  { icon: <FiGithub size={18} />, label: "GitHub", value: "github.com/Mutonyilewis", href: personalInfo.github, color: 'emerald' },
+  { icon: <BsWhatsapp size={18} />, label: "WhatsApp", value: "+254 708585994", href: personalInfo.whatsapp, color: 'amber' },
 ];
 
 const colorMap: Record<string, { bg: string; text: string; border: string }> = {

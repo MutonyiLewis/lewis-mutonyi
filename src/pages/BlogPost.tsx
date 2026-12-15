@@ -1,30 +1,48 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FiArrowLeft, FiClock, FiCalendar, FiShare2, FiCopy } from 'react-icons/fi';
-import { loadPosts } from '../utils/blogStorage';
+import { loadPublishedPosts } from '../utils/blogStorage';
 import type { BlogPost } from '../types/blog';
 import { categoryColor } from '../utils/blogHelpers';
 
 export default function BlogPost() {
   const { slug } = useParams<{ slug: string }>();
-  const navigate = useNavigate();
   const [post, setPost] = useState<BlogPost | null>(null);
-  const [related, setRelated] = useState<BlogPost[]>([]);
+  const [related, setRelatedPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    loadPosts().then((all) => {
-      const found = all.find((p) => p.slug === slug && p.published);
-      if (!found) { navigate('/blog', { replace: true }); return; }
-      setPost(found);
-      setRelated(
-        all.filter((p) => p.id !== found.id && p.published && p.category === found.category).slice(0, 2)
-      );
-      setLoading(false);
-    });
-  }, [slug, navigate]);
+    const fetchPost = async () => {
+      try {
+        const posts = await loadPublishedPosts();
+
+        const found = posts.find((p) => p.slug === slug);
+
+        setPost(found ?? null);
+
+        if (found) {
+          const related = posts
+            .filter(
+              (p) =>
+                p.category === found.category &&
+                p.id !== found.id
+            )
+            .slice(0, 2);
+
+          setRelatedPosts(related);
+        }
+      } catch (error) {
+        console.error('Failed to load article:', error);
+        setPost(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchPost();
+  }, [slug]);
 
   const copyLink = () => {
     navigator.clipboard.writeText(window.location.href);

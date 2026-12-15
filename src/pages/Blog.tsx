@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiRss } from 'react-icons/fi';
-import { loadPosts } from '../utils/blogStorage';
+import { loadPublishedPosts } from '../utils/blogStorage';
 import type { BlogPost, BlogCategory } from '../types/blog';
 import { categoryColor } from '../utils/blogHelpers';
 import BlogCard from '../components/ui/BlogCard';
@@ -15,10 +15,18 @@ export default function Blog() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    loadPosts().then((all) => {
-      setPosts(all.filter((p) => p.published));
-      setLoading(false);
-    });
+    const fetchPosts = async () => {
+      try {
+        const data = await loadPublishedPosts();
+        setPosts(data);
+      } catch (error) {
+        console.error('Error loading posts:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchPosts();
   }, []);
 
   const filtered = posts.filter((p) => {

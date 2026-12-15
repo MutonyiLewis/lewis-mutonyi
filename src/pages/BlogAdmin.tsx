@@ -6,32 +6,56 @@ import {
   FiSearch, FiAlertCircle,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
-import { loadPosts, createPost, updatePost, deletePost } from '../utils/blogStorage';
+import { loadPosts, createPost, updatePost, deletePost, uploadCoverImage } from '../utils/blogStorage';
 import type { BlogPost } from '../types/blog';
 import { ALL_CATEGORIES, categoryColor } from '../utils/blogHelpers';
 import RichEditor from '../components/ui/RichEditor';
+import { supabase } from '../lib/supabaseClient';
 
-// ─── Simple local auth (change this password) ────────────────────────────────
-const ADMIN_PASSWORD = 'lewis2025';
+// // ─── Simple local auth (change this password) ────────────────────────────────
+// const ADMIN_PASSWORD = 'lewis2025';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((res, rej) => {
-    const reader = new FileReader();
-    reader.onload = () => res(reader.result as string);
-    reader.onerror = rej;
-    reader.readAsDataURL(file);
-  });
-}
+// function fileToBase64(file: File): Promise<string> {
+//   return new Promise((res, rej) => {
+//     const reader = new FileReader();
+//     reader.onload = () => res(reader.result as string);
+//     reader.onerror = rej;
+//     reader.readAsDataURL(file);
+//   });
+// }
 
 // ─── Login screen ─────────────────────────────────────────────────────────────
-function LoginScreen({ onAuth }: { onAuth: () => void }) {
-  const [pw, setPw] = useState('');
-  const [err, setErr] = useState(false);
+interface LoginScreenProps {
+  onAuth: (email: string, password: string) => Promise<void>;
+}
 
-  const attempt = () => {
-    if (pw === ADMIN_PASSWORD) { onAuth(); }
-    else { setErr(true); setTimeout(() => setErr(false), 1800); }
+function LoginScreen({ onAuth }: LoginScreenProps) {
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const attempt = async () => {
+    if (!email.trim() || !pw) {
+      setErr('Please enter email and password.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErr('');
+
+    try{
+      await onAuth(email.trim(), pw);
+    } catch (error) {
+      setErr(
+        error instanceof Error
+          ? error.message
+          : 'Unable to authenticate. Please check your credentials and try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -42,29 +66,59 @@ function LoginScreen({ onAuth }: { onAuth: () => void }) {
         className="card-base border-brand-500/20 p-8 w-full max-w-sm"
       >
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white font-display font-bold">L</div>
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white font-display font-bold">
+            L
+          </div>
           <div>
             <p className="font-display font-bold text-white">Blog Admin</p>
             <p className="text-xs text-gray-500">Lewis Mutonyi</p>
           </div>
         </div>
+
         <div className="space-y-4">
           <div>
-            <label className="block text-xs text-gray-400 mb-1.5 font-mono">Password</label>
+            <label className="block text-xs text-gray-400 mb-1.5 font-mono">
+              Email
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && attempt()}
+              placeholder="Your admin email"
+              autoComplete="email"
+              className="w-full px-4 py-3 bg-surface-dark-3 border border-white/[0.08] rounded-xl text-white placeholder-gray-500 text-sm focus:outline-none focus:border-brand-500/50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5 font-mono">
+              Password
+            </label>
             <input
               type="password"
               value={pw}
               onChange={(e) => setPw(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && attempt()}
               placeholder="Enter admin password"
-              className={`w-full px-4 py-3 bg-surface-dark-3 border rounded-xl text-white placeholder-gray-500 text-sm focus:outline-none transition-all ${
-                err ? 'border-red-500/50 bg-red-500/5' : 'border-white/[0.08] focus:border-brand-500/50'
-              }`}
+              autoComplete="current-password"
+              className="w-full px-4 py-3 bg-surface-dark-3 border border-white/[0.08] rounded-xl text-white placeholder-gray-500 text-sm focus:outline-none focus:border-brand-500/50"
             />
-            {err && <p className="text-red-400 text-xs mt-1.5 flex items-center gap-1"><FiAlertCircle size={11} /> Incorrect password</p>}
           </div>
-          <button onClick={attempt} className="btn-primary w-full justify-center">
-            Sign In
+
+          {err && (
+            <p className="text-red-400 text-xs flex items-center gap-1">
+              <FiAlertCircle size={11} />
+              {err}
+            </p>
+          )}
+
+          <button
+            onClick={attempt}
+            disabled={submitting}
+            className="btn-primary w-full justify-center disabled:opacity-50"
+          >
+            {submitting ? 'Signing in…' : 'Sign In'}
           </button>
         </div>
       </motion.div>
@@ -89,9 +143,11 @@ function PostForm({ initial, onSave, onCancel }: PostFormProps) {
     coverImage: initial?.coverImage,
     published: initial?.published ?? false,
   });
-  const [tagInput, setTagInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [tagInput, setTagInput] = useState('');
   const [savedOk, setSavedOk] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const coverRef = useRef<HTMLInputElement>(null);
 
   const set = <K extends keyof typeof form>(k: K, v: typeof form[K]) =>
@@ -105,11 +161,29 @@ function PostForm({ initial, onSave, onCancel }: PostFormProps) {
 
   const removeTag = (t: string) => set('tags', form.tags.filter((x) => x !== t));
 
-  const uploadCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const uploadCover = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
+
     if (!file) return;
-    const b64 = await fileToBase64(file);
-    set('coverImage', b64);
+
+    setUploading(true);
+    setUploadError('');
+
+    try {
+      const publicUrl = await uploadCoverImage(file);
+      set('coverImage', publicUrl);
+    } catch (error) {
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to upload image.'
+      );
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
   };
 
   const handleSave = async () => {
@@ -236,26 +310,68 @@ function PostForm({ initial, onSave, onCancel }: PostFormProps) {
 
             {/* Cover image */}
             <div className="card-base p-4">
-              <label className="block text-xs font-mono text-gray-400 mb-3">Cover Image</label>
-              {form.coverImage ? (
-                <div className="relative group rounded-xl overflow-hidden">
-                  <img src={form.coverImage} alt="cover"
-                    className="w-full h-28 object-cover rounded-xl" />
+              <label className="block text-xs font-mono text-gray-400 mb-3">
+                Cover Image
+              </label>
+
+              {form.coverImage && (
+                <div className="relative group rounded-xl overflow-hidden mb-3">
+                  <img
+                    src={form.coverImage}
+                    alt="Cover preview"
+                    className="w-full h-28 object-cover rounded-xl"
+                  />
+
                   <button
+                    type="button"
                     onClick={() => set('coverImage', undefined)}
-                    className="absolute top-2 right-2 p-1 bg-red-500/80 rounded-lg text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                    disabled={uploading}
+                    className="absolute top-2 right-2 p-1 bg-red-500/80 rounded-lg text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
                     <FiX size={12} />
                   </button>
                 </div>
-              ) : (
-                <button
-                  onClick={() => coverRef.current?.click()}
-                  className="w-full h-28 border-2 border-dashed border-white/10 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-500 hover:border-brand-500/30 hover:text-brand-400 transition-all">
-                  <FiUpload size={20} />
-                  <span className="text-xs">Upload image</span>
-                </button>
               )}
-              <input ref={coverRef} type="file" accept="image/*" onChange={uploadCover} className="hidden" />
+
+              <button
+                type="button"
+                onClick={() => coverRef.current?.click()}
+                disabled={uploading}
+                className="w-full h-20 border-2 border-dashed border-white/10 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-500 hover:border-brand-500/30 hover:text-brand-400 transition-all disabled:opacity-50"
+              >
+                {uploading ? (
+                  <>
+                    <div className="w-5 h-5 border-2 border-brand-500/30 border-t-brand-500 rounded-full animate-spin" />
+                    <span className="text-xs">Uploading...</span>
+                  </>
+                ) : (
+                  <>
+                    <FiUpload size={18} />
+                    <span className="text-xs">
+                      {form.coverImage ? 'Change image' : 'Upload image'}
+                    </span>
+                  </>
+                )}
+              </button>
+
+              <input
+                ref={coverRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={uploadCover}
+                disabled={uploading}
+                className="hidden"
+              />
+
+              <p className="text-[10px] text-gray-500 mt-2">
+                JPEG, PNG, WebP or GIF · Maximum 5 MB
+              </p>
+
+              {uploadError && (
+                <p className="text-xs text-red-400 mt-2">
+                  {uploadError}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -266,23 +382,78 @@ function PostForm({ initial, onSave, onCancel }: PostFormProps) {
 
 // ─── Main admin panel ─────────────────────────────────────────────────────────
 export default function BlogAdmin() {
-  const [authed, setAuthed] = useState(() => sessionStorage.getItem('blog-authed') === '1');
+  const [authed, setAuthed] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<BlogPost | null | 'new'>(null);
   const [search, setSearch] = useState('');
   const [delConfirm, setDelConfirm] = useState<string | null>(null);
 
+  // Restore and monitor the Supabase authentication session.
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthed(!!session?.user);
+      setAuthLoading(false);
+    });
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        console.error('Session check failed:', error.message);
+      }
+
+      setAuthed(!!data.session?.user);
+      setAuthLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
   const load = async () => {
     setLoading(true);
-    setPosts(await loadPosts());
-    setLoading(false);
+
+    try {
+      const data = await loadPosts();
+      setPosts(data);
+    } catch (error) {
+      console.error('Failed to load admin posts:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { if (authed) load(); }, [authed]);
+  useEffect(() => {
+    if (authed) {
+      load();
+    } else {
+      setPosts([]);
+      setLoading(false);
+    }
+  }, [authed]);
 
-  const auth = () => { sessionStorage.setItem('blog-authed', '1'); setAuthed(true); };
-  const logout = () => { sessionStorage.removeItem('blog-authed'); setAuthed(false); };
+  // Authenticate using Supabase.
+  const auth = async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  };
+
+  // Sign out from the actual Supabase session.
+  const logout = async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error('Sign out failed:', error.message);
+    }
+  };
 
   const onSave = (_post: BlogPost) => {
     setEditing(null);
@@ -290,17 +461,36 @@ export default function BlogAdmin() {
   };
 
   const togglePublish = async (post: BlogPost) => {
-    await updatePost(post.id, { published: !post.published });
-    load();
+    try {
+      await updatePost(post.id, { published: !post.published });
+      await load();
+    } catch (error) {
+      console.error('Failed to change publication status:', error);
+    }
   };
 
   const confirmDelete = async (id: string) => {
-    await deletePost(id);
-    setDelConfirm(null);
-    load();
+    try {
+      await deletePost(id);
+      setDelConfirm(null);
+      await load();
+    } catch (error) {
+      console.error('Failed to delete post:', error);
+    }
   };
 
-  if (!authed) return <LoginScreen onAuth={auth} />;
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface-dark">
+        <div className="w-6 h-6 border-2 border-brand-500/30 border-t-brand-500 rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!authed) {
+    return <LoginScreen onAuth={auth} />;
+  }
+
 
   const filtered = posts.filter((p) =>
     !search || p.title.toLowerCase().includes(search.toLowerCase())
